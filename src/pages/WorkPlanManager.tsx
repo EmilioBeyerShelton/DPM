@@ -45,17 +45,16 @@ interface TextNode {
 function entryToShifts(
   entry: WorkPlanEntry,
   mainTitle: string,
-  titleSeparator: string
+  showsPrefix: string
 ): Partial<Record<DayKey, ShiftDTO>> {
   const result: Partial<Record<DayKey, ShiftDTO>> = {}
   for (const { key } of DAY_LABELS) {
     const dayEntry = entry.schedule[key]
     if (dayEntry) {
-      const dto = dayEntryToShiftDTO(dayEntry)
-      const title = dto.notes2
-        ? `${mainTitle}${titleSeparator}${dto.notes2}`
-        : mainTitle
-      result[key] = { ...dto, title }
+      result[key] = {
+        ...dayEntryToShiftDTO(dayEntry, showsPrefix),
+        title: mainTitle,
+      }
     }
   }
   return result
@@ -76,7 +75,6 @@ export default function WorkPlanManager() {
   const [previewDay, setPreviewDay] = useState<DayKey | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mainTitle, setMainTitle] = useState("Arbeiten Flora")
-  const [titleSeparator, setTitleSeparator] = useState(" - ")
   const [notePrefix, setNotePrefix] = useState("shows: ")
 
   const pdfInputRef = useRef<HTMLInputElement>(null)
@@ -84,7 +82,7 @@ export default function WorkPlanManager() {
 
   function applyEntry(entry: WorkPlanEntry) {
     setMappedEntry(entry)
-    setShifts(entryToShifts(entry, mainTitle, titleSeparator))
+    setShifts(entryToShifts(entry, mainTitle, notePrefix))
     setLoadCount((c) => c + 1)
   }
 
@@ -107,7 +105,7 @@ export default function WorkPlanManager() {
       return [{ key, label, shift }]
     })
     downloadIcs(
-      generateIcs(entries, { eventTitle: mainTitle, notePrefix }),
+      generateIcs(entries, { eventTitle: mainTitle }),
       icsFilename(entries)
     )
   }
@@ -316,26 +314,6 @@ export default function WorkPlanManager() {
         <Tooltip>
           <TooltipTrigger>
             <Field className="max-w-80">
-              <FieldLabel htmlFor="title-separator">Title Separator</FieldLabel>
-              <Input
-                disabled={pdfFile !== null}
-                id="title-separator"
-                value={titleSeparator}
-                onChange={(e) => setTitleSeparator(e.target.value)}
-              />
-            </Field>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>
-              Trennt den Titel von Notiz 2 im exportierten Ereignistitel -
-              änderbar vor PDF uplaod
-            </p>
-          </TooltipContent>
-        </Tooltip>
-
-        <Tooltip>
-          <TooltipTrigger>
-            <Field className="max-w-80">
               <FieldLabel htmlFor="note-prefix">Note Prefix</FieldLabel>
               <Input
                 disabled={pdfFile !== null}
@@ -346,7 +324,7 @@ export default function WorkPlanManager() {
             </Field>
           </TooltipTrigger>
           <TooltipContent>
-            <p>Wird der Notiz vorangestellt - änderbar vor PDF uplaod</p>
+            <p>Wird den Show-Zeiten in den Notizen vorangestellt - änderbar vor PDF uplaod</p>
           </TooltipContent>
         </Tooltip>
       </div>

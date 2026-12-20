@@ -79,13 +79,15 @@ export function detectAreas(textNodes: TextNode[]): AreaConfig | null {
   const work = { bottom: workY - rowH / 2, top: workY + rowH / 2 }
   const status = { bottom: work.top, top: overHeaderY - rowH / 2 }
 
-  // Show times: the first line below the dates.
+  // Show times: the first line below the dates. Free text may follow, down to
+  // the "Status" line, which sits one row above "Anf" / "Ende".
+  const eventsBottom = headerY + rowH * 1.5
   const showsY = Math.max(
     ...nodes
       .filter(
         (n) =>
           n.y < dateY - dates[0].height / 2 &&
-          n.y > headerY + rowH * 1.5 &&
+          n.y > eventsBottom &&
           centerX(n) > left &&
           centerX(n) < right
       )
@@ -94,7 +96,9 @@ export function detectAreas(textNodes: TextNode[]): AreaConfig | null {
   const hasShows = Number.isFinite(showsY)
   const dateBottom = hasShows ? mid(dateY, showsY) : dateY - rowH / 2
 
-  const areaBottom = work.bottom - rowH
+  const overtime = { bottom: work.bottom - rowH, top: work.bottom }
+  const showsBottom = hasShows ? showsY - (dateBottom - showsY) : dateBottom
+  const areaBottom = overtime.bottom
   const areaTop = dateY + rowH * 2
 
   // ── Boxes ─────────────────────────────────────────────────────────────────
@@ -118,19 +122,21 @@ export function detectAreas(textNodes: TextNode[]): AreaConfig | null {
     })
 
     const subBoxes = [
+      sub("day-name", { bottom: dateY + rowH / 2, top: areaTop }),
       sub("date", { bottom: dateBottom, top: dateY + rowH / 2 }),
       sub("start-time", work, 0, startEnd),
       sub("end-time", work, startEnd, endSum),
       sub("time-sum", work, endSum, w),
       sub("notes-2", status),
+      sub("overtime-start", overtime, 0, startEnd),
+      sub("overtime-end", overtime, startEnd, endSum),
+      sub("overtime-sum", overtime, endSum, w),
     ]
     if (hasShows) {
-      subBoxes.push(
-        sub("notes", {
-          bottom: showsY - (dateBottom - showsY),
-          top: dateBottom,
-        })
-      )
+      subBoxes.push(sub("notes", { bottom: showsBottom, top: dateBottom }))
+    }
+    if (showsBottom > eventsBottom) {
+      subBoxes.push(sub("events", { bottom: eventsBottom, top: showsBottom }))
     }
 
     return {

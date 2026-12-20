@@ -80,6 +80,10 @@ function plan(layout: Partial<Layout> = {}, week = WEEK): TextNode[] {
     put("Ü-Anf", a, headY - 7, 5)
     put("Ü-End", b, headY - 7, 5)
     put("Ü-Std.", c, headY - 7, 5)
+    if (i === 3) {
+      put("Kids Flug Cleaning", all, dateY - 22.5)
+      put("15-17 Uhr", all, dateY - 30)
+    }
     put(status, all, headY - 15)
     put(start, a, headY - 22)
     put(end, b, headY - 22)
@@ -107,6 +111,16 @@ describe("detectAreas", () => {
       return [d.date, d.notes, d.notes2, d.startTime, d.endTime, d.timeSum]
     })
     expect(rows).toEqual(WEEK.map((r) => r.map((v) => v || undefined)))
+  })
+
+  it("reads the free text, day name and overtime", () => {
+    const { schedule } = read(plan())
+    expect(schedule.thu).toMatchObject({
+      dayName: "Wochentag",
+      events: "Kids Flug Cleaning\n15-17 Uhr",
+      overtimeSum: "0,00",
+    })
+    expect(schedule.fri!.events).toBeUndefined()
   })
 
   it.each<[string, Partial<Layout>]>([

@@ -60,6 +60,37 @@ export function parseTimeSum(str: string): number | undefined {
   return isNaN(value) || value < 0 ? undefined : value
 }
 
+const WEEKDAYS =
+  /^(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)$/i
+
+/**
+ * Everything in the day's cell that is not the date or the shift times, one
+ * item per line. `showsPrefix` labels the show times.
+ */
+export function buildNotes(
+  entry: DayEntry,
+  showsPrefix = ""
+): string | undefined {
+  const lines: string[] = []
+  if (entry.dayName && !WEEKDAYS.test(entry.dayName)) lines.push(entry.dayName)
+  if (entry.notes) lines.push(`${showsPrefix}${entry.notes}`)
+  if (entry.events) lines.push(entry.events)
+  if (entry.notes2) lines.push(`Status: ${entry.notes2}`)
+  if (entry.timeSum) lines.push(`Stunden: ${entry.timeSum}`)
+
+  const overtimeRange = [entry.overtimeStart, entry.overtimeEnd]
+    .filter(Boolean)
+    .join(" - ")
+  const overtimeSum =
+    entry.overtimeSum && parseTimeSum(entry.overtimeSum) !== 0
+      ? `${entry.overtimeSum} h`
+      : ""
+  const overtime = [overtimeRange, overtimeSum].filter(Boolean).join(", ")
+  if (overtime) lines.push(`Überstunden: ${overtime}`)
+
+  return lines.length ? lines.join("\n") : undefined
+}
+
 /**
  * Map a raw DayEntry (strings from PDF) to a typed ShiftDTO.
  *
@@ -67,9 +98,12 @@ export function parseTimeSum(str: string): number | undefined {
  * - startTime / endTime: full Date objects combining the parsed date with
  *   the clock time. If endTime ≤ startTime, one day is added (overnight shift).
  * - timeSum: decimal hours parsed from German comma-decimal notation.
- * - notes / notes2: passed through unchanged.
+ * - notes: all remaining information of the cell, see buildNotes.
  */
-export function dayEntryToShiftDTO(entry: DayEntry): ShiftDTO {
+export function dayEntryToShiftDTO(
+  entry: DayEntry,
+  showsPrefix = ""
+): ShiftDTO {
   const date = entry.date ? parseDate(entry.date) : undefined
 
   const startTime =
@@ -87,7 +121,6 @@ export function dayEntryToShiftDTO(entry: DayEntry): ShiftDTO {
     startTime,
     endTime,
     timeSum: entry.timeSum ? parseTimeSum(entry.timeSum) : undefined,
-    notes: entry.notes,
-    notes2: entry.notes2,
+    notes: buildNotes(entry, showsPrefix),
   }
 }

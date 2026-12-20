@@ -29,6 +29,11 @@ const SUBBOX_TO_FIELD: Record<string, SubFieldKey> = {
   "time-sum": "timeSum",
   notes: "notes",
   "notes-2": "notes2",
+  "day-name": "dayName",
+  events: "events",
+  "overtime-start": "overtimeStart",
+  "overtime-end": "overtimeEnd",
+  "overtime-sum": "overtimeSum",
 }
 
 function contains(
@@ -67,13 +72,12 @@ export function mapTextNodesToWorkPlan(
 ): WorkPlanEntry {
   const isLegacy = Boolean(config.pdfWidth && config.pageNativeWidth)
 
-  const fieldTexts = new Map<string, string[]>()
+  const fieldTexts = new Map<string, TextNode[]>()
 
-  function collect(key: string, str: string) {
-    const s = str.trim()
-    if (!s) return
+  function collect(key: string, node: TextNode) {
+    if (!node.str.trim()) return
     if (!fieldTexts.has(key)) fieldTexts.set(key, [])
-    fieldTexts.get(key)!.push(s)
+    fieldTexts.get(key)!.push(node)
   }
 
   if (isLegacy) {
@@ -89,8 +93,8 @@ export function mapTextNodesToWorkPlan(
       for (const area of config.boxes) {
         if (!contains(nx, ny, area.x, area.y, area.w, area.h)) continue
 
-        if (area.id === "Employee") { collect("employee", node.str); break }
-        if (area.id === "Notes") { collect("notes", node.str); break }
+        if (area.id === "Employee") { collect("employee", node); break }
+        if (area.id === "Notes") { collect("notes", node); break }
 
         const dayKey = AREA_TO_DAY[area.id]
         if (!dayKey || !area.subBoxes?.length) break
@@ -100,7 +104,7 @@ export function mapTextNodesToWorkPlan(
         for (const sub of area.subBoxes) {
           if (!contains(relX, relY, sub.x, sub.y, sub.w, sub.h)) continue
           const field = SUBBOX_TO_FIELD[sub.id]
-          if (field) collect(`${dayKey}.${field}`, node.str)
+          if (field) collect(`${dayKey}.${field}`, node)
           break
         }
         break
@@ -115,8 +119,8 @@ export function mapTextNodesToWorkPlan(
       for (const area of config.boxes) {
         if (!contains(nx, node.y, area.x, area.y, area.w, area.h)) continue
 
-        if (area.id === "Employee") { collect("employee", node.str); break }
-        if (area.id === "Notes") { collect("notes", node.str); break }
+        if (area.id === "Employee") { collect("employee", node); break }
+        if (area.id === "Notes") { collect("notes", node); break }
 
         const dayKey = AREA_TO_DAY[area.id]
         if (!dayKey || !area.subBoxes?.length) break
@@ -127,7 +131,7 @@ export function mapTextNodesToWorkPlan(
         for (const sub of area.subBoxes) {
           if (!contains(relX, relY, sub.x, sub.y, sub.w, sub.h)) continue
           const field = SUBBOX_TO_FIELD[sub.id]
-          if (field) collect(`${dayKey}.${field}`, node.str)
+          if (field) collect(`${dayKey}.${field}`, node)
           break
         }
         break
@@ -137,7 +141,26 @@ export function mapTextNodesToWorkPlan(
 
   function joined(key: string): string | undefined {
     const parts = fieldTexts.get(key)
-    return parts?.length ? parts.join(" ") : undefined
+    return parts?.map((n) => n.str.trim()).join(" ")
+  }
+
+  /** Like joined(), but keeps the line breaks of the PDF. */
+  function joinedLines(key: string): string | undefined {
+    const lines: TextNode[][] = []
+    const parts = fieldTexts.get(key)
+    for (const node of [...(parts ?? [])].sort((a, b) => b.y - a.y)) {
+      const line = lines.at(-1)
+      if (line && line[0].y - node.y < node.height / 2) line.push(node)
+      else lines.push([node])
+    }
+    return parts && lines
+      .map((line) =>
+        line
+          .sort((a, b) => a.x - b.x)
+          .map((n) => n.str.trim())
+          .join(" ")
+      )
+      .join("\n")
   }
 
   const result: WorkPlanEntry = {
@@ -154,6 +177,11 @@ export function mapTextNodesToWorkPlan(
       timeSum: joined(`${day}.timeSum`),
       notes: joined(`${day}.notes`),
       notes2: joined(`${day}.notes2`),
+      dayName: joined(`${day}.dayName`),
+      events: joinedLines(`${day}.events`),
+      overtimeStart: joined(`${day}.overtimeStart`),
+      overtimeEnd: joined(`${day}.overtimeEnd`),
+      overtimeSum: joined(`${day}.overtimeSum`),
     }
     if (Object.values(entry).some((v) => v !== undefined)) {
       result.schedule[day] = entry

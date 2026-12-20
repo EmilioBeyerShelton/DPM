@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  buildNotes,
   dayEntryToShiftDTO,
   parseDate,
   parseTimeOfDay,
@@ -72,8 +73,7 @@ describe("dayEntryToShiftDTO", () => {
     expect(dto.startTime).toEqual(new Date(2024, 11, 30, 8, 0))
     expect(dto.endTime).toEqual(new Date(2024, 11, 30, 16, 30))
     expect(dto.timeSum).toBe(8.5)
-    expect(dto.notes).toBe("Nachtschicht")
-    expect(dto.notes2).toBe("Backstage")
+    expect(dto.notes).toBe("Nachtschicht\nStatus: Backstage\nStunden: 8,5")
   })
 
   it("adds one day to endTime when shift crosses midnight", () => {
@@ -92,16 +92,44 @@ describe("dayEntryToShiftDTO", () => {
     expect(dto.endTime).toBeUndefined()
     expect(dto.timeSum).toBeUndefined()
     expect(dto.notes).toBeUndefined()
-    expect(dto.notes2).toBeUndefined()
+  })
+})
+
+// ─── buildNotes ───────────────────────────────────────────────────────────────
+
+describe("buildNotes", () => {
+  it("puts every item of the cell on its own line", () => {
+    expect(
+      buildNotes(
+        {
+          dayName: "Silvester",
+          date: "31. Dezember 2026",
+          startTime: "15:00",
+          endTime: "20:00",
+          notes: "17:00 - 20:00",
+          events: "Kids Flug Cleaning\n15-17 Uhr",
+          notes2: "Standby",
+          timeSum: "5,00",
+          overtimeStart: "20:00",
+          overtimeEnd: "21:00",
+          overtimeSum: "1,00",
+        },
+        "shows: "
+      )
+    ).toBe(
+      [
+        "Silvester",
+        "shows: 17:00 - 20:00",
+        "Kids Flug Cleaning",
+        "15-17 Uhr",
+        "Status: Standby",
+        "Stunden: 5,00",
+        "Überstunden: 20:00 - 21:00, 1,00 h",
+      ].join("\n")
+    )
   })
 
-  it("passes notes through unchanged", () => {
-    const dto = dayEntryToShiftDTO({ notes: "Urlaub" })
-    expect(dto.notes).toBe("Urlaub")
-  })
-
-  it("passes notes2 through unchanged", () => {
-    const dto = dayEntryToShiftDTO({ notes2: "Bühne 2" })
-    expect(dto.notes2).toBe("Bühne 2")
+  it("leaves out ordinary weekdays and zero overtime", () => {
+    expect(buildNotes({ dayName: "Montag", overtimeSum: "0,00" })).toBeUndefined()
   })
 })
