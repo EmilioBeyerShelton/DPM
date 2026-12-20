@@ -6,6 +6,7 @@ import PdfThumbnail from "@/components/PdfThumbnail"
 import PdfSectionPreviewDialog from "@/components/PdfSectionPreviewDialog"
 import defaultAreas from "@/config/defaultAreas"
 import { DAY_LABELS, type DayKey } from "@/config/dayLabels"
+import { detectAreas } from "@/lib/detectAreas"
 import { mapTextNodesToWorkPlan } from "@/lib/workPlanMapper"
 import { dayEntryToShiftDTO } from "@/lib/shiftMapper"
 import type { AreaConfig, ShiftDTO, WorkPlanEntry } from "@/types/workPlanTypes"
@@ -65,6 +66,9 @@ export default function WorkPlanManager() {
   const [textNodes, setTextNodes] = useState<TextNode[]>([])
   const [isExtracting, setIsExtracting] = useState(false)
   const [areaConfig, setAreaConfig] = useState<AreaConfig>(defaultAreas)
+  const [areaSource, setAreaSource] = useState<"auto" | "custom" | "fallback">(
+    "auto"
+  )
   const [mappedEntry, setMappedEntry] = useState<WorkPlanEntry | null>(null)
   const [shifts, setShifts] = useState<Partial<Record<DayKey, ShiftDTO>>>({})
   const [pageHeight, setPageHeight] = useState(0)
@@ -147,7 +151,16 @@ export default function WorkPlanManager() {
 
       const sorted = nodes.sort((a, b) => b.y - a.y)
       setTextNodes(sorted)
-      applyEntry(mapTextNodesToWorkPlan(sorted, areaConfig, ph))
+
+      // An uploaded JSON always wins; otherwise locate the table in this PDF.
+      let config = areaConfig
+      if (areaSource !== "custom") {
+        const detected = detectAreas(sorted)
+        config = detected ?? defaultAreas
+        setAreaConfig(config)
+        setAreaSource(detected ? "auto" : "fallback")
+      }
+      applyEntry(mapTextNodesToWorkPlan(sorted, config, ph))
     } finally {
       setIsExtracting(false)
       e.target.value = ""
@@ -165,6 +178,7 @@ export default function WorkPlanManager() {
           ? { boxes: parsed }
           : parsed
         setAreaConfig(config)
+        setAreaSource("custom")
         if (textNodes.length > 0 && pageHeight > 0) {
           applyEntry(mapTextNodesToWorkPlan(textNodes, config, pageHeight))
         }
@@ -203,9 +217,9 @@ export default function WorkPlanManager() {
             <Field>
               <FieldLabel>Bereichs-Konfiguration (JSON)</FieldLabel>
               <FieldDescription>
-                {areaConfig === defaultAreas
-                  ? "Standard-Konfiguration aktiv"
-                  : "Benutzerdefinierte Konfiguration geladen"}
+                {areaSource === "custom"
+                  ? "Benutzerdefinierte Konfiguration geladen"
+                  : "Automatische Erkennung aktiv"}
               </FieldDescription>
               <input
                 ref={areasInputRef}
@@ -339,6 +353,13 @@ export default function WorkPlanManager() {
 
       {isExtracting && (
         <p className="text-sm text-muted-foreground">Extracting text…</p>
+      )}
+
+      {mappedEntry && areaSource === "fallback" && (
+        <p role="alert" className="max-w-sm text-center text-sm text-destructive">
+          Das Layout dieser PDF wurde nicht erkannt. Es werden feste Positionen
+          verwendet – bitte alle Zeiten prüfen.
+        </p>
       )}
 
       {/* ── Shift cards ──────────────────────────────────────────────── */}

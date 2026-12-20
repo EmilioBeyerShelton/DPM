@@ -17,6 +17,7 @@ describe("parseDate", () => {
     ["1. Januar 2025",   new Date(2025,  0,  1)],
     ["5. Januar 2025",   new Date(2025,  0,  5)],
     ["3. Januar 2025",   new Date(2025,  0,  3)],
+    ["2. März 2026",     new Date(2026,  2,  2)],
   ])("parses %s", (input, expected) => {
     const result = parseDate(input)
     expect(result).not.toBeUndefined()

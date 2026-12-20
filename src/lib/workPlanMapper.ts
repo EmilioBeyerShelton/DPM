@@ -56,6 +56,9 @@ function contains(
  *   - Box x/y are canvas pixels, y from top.
  *   - Sub-boxes are relative to their parent box.
  *   - Text nodes are converted to canvas pixel space for comparison.
+ *
+ * In both formats a text node belongs to the box that contains its horizontal
+ * centre: cell text is centred, so wide text may start left of its own cell.
  */
 export function mapTextNodesToWorkPlan(
   textNodes: TextNode[],
@@ -80,7 +83,7 @@ export function mapTextNodesToWorkPlan(
 
     for (const node of textNodes) {
       if (node.page !== 1) continue
-      const nx = node.x * scale
+      const nx = (node.x + node.width / 2) * scale
       const ny = canvasH - node.y * scale   // flip y
 
       for (const area of config.boxes) {
@@ -107,9 +110,10 @@ export function mapTextNodesToWorkPlan(
     // ── New: absolute PDF-point coordinates, y from bottom ────────────────────
     for (const node of textNodes) {
       if (node.page !== 1) continue
+      const nx = node.x + node.width / 2
 
       for (const area of config.boxes) {
-        if (!contains(node.x, node.y, area.x, area.y, area.w, area.h)) continue
+        if (!contains(nx, node.y, area.x, area.y, area.w, area.h)) continue
 
         if (area.id === "Employee") { collect("employee", node.str); break }
         if (area.id === "Notes") { collect("notes", node.str); break }
@@ -118,7 +122,7 @@ export function mapTextNodesToWorkPlan(
         if (!dayKey || !area.subBoxes?.length) break
 
         // Sub-boxes are relative to the parent's origin → offset first
-        const relX = node.x - area.x
+        const relX = nx - area.x
         const relY = node.y - area.y
         for (const sub of area.subBoxes) {
           if (!contains(relX, relY, sub.x, sub.y, sub.w, sub.h)) continue

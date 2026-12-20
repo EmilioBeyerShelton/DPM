@@ -20,7 +20,7 @@ const GERMAN_MONTHS: Record<string, number> = {
  * Returns local midnight on that date.
  */
 export function parseDate(str: string): Date | undefined {
-  const m = str.match(/(\d{1,2})\.\s+(\w+)\s+(\d{4})/)
+  const m = str.match(/(\d{1,2})\.\s+(\p{L}+)\s+(\d{4})/u)
   if (!m) return undefined
   const day = parseInt(m[1], 10)
   const month = GERMAN_MONTHS[m[2].toLowerCase()]
