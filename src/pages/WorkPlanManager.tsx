@@ -6,6 +6,7 @@ import PdfThumbnail from "@/components/PdfThumbnail"
 import PdfSectionPreviewDialog from "@/components/PdfSectionPreviewDialog"
 import defaultAreas from "@/config/defaultAreas"
 import { DAY_LABELS, type DayKey } from "@/config/dayLabels"
+import { detectAreas } from "@/lib/detectAreas"
 import { mapTextNodesToWorkPlan } from "@/lib/workPlanMapper"
 import { dayEntryToShiftDTO } from "@/lib/shiftMapper"
 import type { AreaConfig, ShiftDTO, WorkPlanEntry } from "@/types/workPlanTypes"
@@ -44,17 +45,16 @@ interface TextNode {
 function entryToShifts(
   entry: WorkPlanEntry,
   mainTitle: string,
-  titleSeparator: string
+  showsPrefix: string
 ): Partial<Record<DayKey, ShiftDTO>> {
   const result: Partial<Record<DayKey, ShiftDTO>> = {}
   for (const { key } of DAY_LABELS) {
     const dayEntry = entry.schedule[key]
     if (dayEntry) {
-      const dto = dayEntryToShiftDTO(dayEntry)
-      const title = dto.notes2
-        ? `${mainTitle}${titleSeparator}${dto.notes2}`
-        : mainTitle
-      result[key] = { ...dto, title }
+      result[key] = {
+        ...dayEntryToShiftDTO(dayEntry, showsPrefix),
+        title: mainTitle,
+      }
     }
   }
   return result
@@ -65,6 +65,9 @@ export default function WorkPlanManager() {
   const [textNodes, setTextNodes] = useState<TextNode[]>([])
   const [isExtracting, setIsExtracting] = useState(false)
   const [areaConfig, setAreaConfig] = useState<AreaConfig>(defaultAreas)
+  const [areaSource, setAreaSource] = useState<"auto" | "custom" | "fallback">(
+    "auto"
+  )
   const [mappedEntry, setMappedEntry] = useState<WorkPlanEntry | null>(null)
   const [shifts, setShifts] = useState<Partial<Record<DayKey, ShiftDTO>>>({})
   const [pageHeight, setPageHeight] = useState(0)
@@ -72,7 +75,6 @@ export default function WorkPlanManager() {
   const [previewDay, setPreviewDay] = useState<DayKey | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mainTitle, setMainTitle] = useState("Arbeiten Flora")
-  const [titleSeparator, setTitleSeparator] = useState(" - ")
   const [notePrefix, setNotePrefix] = useState("shows: ")
 
   const pdfInputRef = useRef<HTMLInputElement>(null)
@@ -80,7 +82,7 @@ export default function WorkPlanManager() {
 
   function applyEntry(entry: WorkPlanEntry) {
     setMappedEntry(entry)
-    setShifts(entryToShifts(entry, mainTitle, titleSeparator))
+    setShifts(entryToShifts(entry, mainTitle, notePrefix))
     setLoadCount((c) => c + 1)
   }
 
@@ -103,7 +105,7 @@ export default function WorkPlanManager() {
       return [{ key, label, shift }]
     })
     downloadIcs(
-      generateIcs(entries, { eventTitle: mainTitle, notePrefix }),
+      generateIcs(entries, { eventTitle: mainTitle }),
       icsFilename(entries)
     )
   }
@@ -147,7 +149,16 @@ export default function WorkPlanManager() {
 
       const sorted = nodes.sort((a, b) => b.y - a.y)
       setTextNodes(sorted)
-      applyEntry(mapTextNodesToWorkPlan(sorted, areaConfig, ph))
+
+      // An uploaded JSON always wins; otherwise locate the table in this PDF.
+      let config = areaConfig
+      if (areaSource !== "custom") {
+        const detected = detectAreas(sorted)
+        config = detected ?? defaultAreas
+        setAreaConfig(config)
+        setAreaSource(detected ? "auto" : "fallback")
+      }
+      applyEntry(mapTextNodesToWorkPlan(sorted, config, ph))
     } finally {
       setIsExtracting(false)
       e.target.value = ""
@@ -165,6 +176,7 @@ export default function WorkPlanManager() {
           ? { boxes: parsed }
           : parsed
         setAreaConfig(config)
+        setAreaSource("custom")
         if (textNodes.length > 0 && pageHeight > 0) {
           applyEntry(mapTextNodesToWorkPlan(textNodes, config, pageHeight))
         }
@@ -203,9 +215,9 @@ export default function WorkPlanManager() {
             <Field>
               <FieldLabel>Bereichs-Konfiguration (JSON)</FieldLabel>
               <FieldDescription>
-                {areaConfig === defaultAreas
-                  ? "Standard-Konfiguration aktiv"
-                  : "Benutzerdefinierte Konfiguration geladen"}
+                {areaSource === "custom"
+                  ? "Benutzerdefinierte Konfiguration geladen"
+                  : "Automatische Erkennung aktiv"}
               </FieldDescription>
               <input
                 ref={areasInputRef}
@@ -302,26 +314,6 @@ export default function WorkPlanManager() {
         <Tooltip>
           <TooltipTrigger>
             <Field className="max-w-80">
-              <FieldLabel htmlFor="title-separator">Title Separator</FieldLabel>
-              <Input
-                disabled={pdfFile !== null}
-                id="title-separator"
-                value={titleSeparator}
-                onChange={(e) => setTitleSeparator(e.target.value)}
-              />
-            </Field>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>
-              Trennt den Titel von Notiz 2 im exportierten Ereignistitel -
-              änderbar vor PDF uplaod
-            </p>
-          </TooltipContent>
-        </Tooltip>
-
-        <Tooltip>
-          <TooltipTrigger>
-            <Field className="max-w-80">
               <FieldLabel htmlFor="note-prefix">Note Prefix</FieldLabel>
               <Input
                 disabled={pdfFile !== null}
@@ -332,13 +324,20 @@ export default function WorkPlanManager() {
             </Field>
           </TooltipTrigger>
           <TooltipContent>
-            <p>Wird der Notiz vorangestellt - änderbar vor PDF uplaod</p>
+            <p>Wird den Show-Zeiten in den Notizen vorangestellt - änderbar vor PDF uplaod</p>
           </TooltipContent>
         </Tooltip>
       </div>
 
       {isExtracting && (
         <p className="text-sm text-muted-foreground">Extracting text…</p>
+      )}
+
+      {mappedEntry && areaSource === "fallback" && (
+        <p role="alert" className="max-w-sm text-center text-sm text-destructive">
+          Das Layout dieser PDF wurde nicht erkannt. Es werden feste Positionen
+          verwendet – bitte alle Zeiten prüfen.
+        </p>
       )}
 
       {/* ── Shift cards ──────────────────────────────────────────────── */}

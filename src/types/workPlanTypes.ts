@@ -3,8 +3,17 @@ export interface DayEntry {
   startTime?: string
   endTime?: string
   timeSum?: string
+  /** Show times, e.g. "14:30-17:30~19:30-22:30" */
   notes?: string
+  /** Status line, e.g. "F" or "Standby" */
   notes2?: string
+  /** Weekday or the name of a holiday, e.g. "Silvester" */
+  dayName?: string
+  /** Free text below the show times, one line per line in the PDF */
+  events?: string
+  overtimeStart?: string
+  overtimeEnd?: string
+  overtimeSum?: string
 }
 
 export interface ShiftDTO {
@@ -14,9 +23,8 @@ export interface ShiftDTO {
   timeSum?: number
   /** ICS event title (VEVENT SUMMARY). */
   title?: string
-  /** ICS event description (VEVENT DESCRIPTION). */
+  /** ICS event description (VEVENT DESCRIPTION), may span several lines. */
   notes?: string
-  notes2?: string
 }
 
 export interface WorkPlanEntry {

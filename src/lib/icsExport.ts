@@ -24,6 +24,29 @@ function fmtUtc(d: Date): string {
   return d.toISOString().replace(/[-:.]/g, "").slice(0, 15) + "Z"
 }
 
+// TEXT values need \\ ; , and line breaks escaped (RFC 5545 §3.3.11).
+function escapeText(s: string): string {
+  return s.replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n")
+}
+
+// Lines longer than 75 bytes continue on the next line after a space
+// (RFC 5545 §3.1).
+function foldLine(line: string): string {
+  const encoder = new TextEncoder()
+  let out = ""
+  let bytes = 0
+  for (const char of line) {
+    const size = encoder.encode(char).length
+    if (bytes + size > 75) {
+      out += "\r\n "
+      bytes = 1
+    }
+    out += char
+    bytes += size
+  }
+  return out
+}
+
 // ISO 8601 week number
 function isoWeek(date: Date): number {
   const d = new Date(date)
@@ -42,12 +65,10 @@ export function icsFilename(entries: ShiftExportEntry[]): string {
 export interface IcsConfig {
   /** Fallback SUMMARY used for shifts without their own title. */
   eventTitle?: string
-  /** Prefixed to the notes field to form DESCRIPTION. */
-  notePrefix?: string
 }
 
 export function generateIcs(entries: ShiftExportEntry[], config: IcsConfig = {}): string {
-  const { eventTitle = "Arbeiten Flora", notePrefix = "" } = config
+  const { eventTitle = "Arbeiten Flora" } = config
   const dtstamp = fmtUtc(new Date())
 
   const events = entries
@@ -61,11 +82,11 @@ export function generateIcs(entries: ShiftExportEntry[], config: IcsConfig = {})
         `DTSTAMP:${dtstamp}`,
         `DTSTART:${fmtLocal(shift.startTime!)}`,
         `DTEND:${fmtLocal(shift.endTime!)}`,
-        `SUMMARY:${shift.title || eventTitle}`,
+        `SUMMARY:${escapeText(shift.title || eventTitle)}`,
       ]
-      if (shift.notes) lines.push(`DESCRIPTION:${notePrefix}${shift.notes}`)
+      if (shift.notes) lines.push(`DESCRIPTION:${escapeText(shift.notes)}`)
       lines.push("END:VEVENT")
-      return lines.join("\r\n")
+      return lines.map(foldLine).join("\r\n")
     })
 
   return [

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { ScanSearchIcon } from "lucide-react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -54,7 +55,6 @@ export default function ShiftCard({
   timeSum,
   title,
   notes,
-  notes2,
 }: ShiftCardProps) {
   const [dateVal, setDateVal] = useState(toDateInput(date))
   const [startVal, setStartVal] = useState(toInput(startTime))
@@ -92,8 +92,6 @@ export default function ShiftCard({
       timeSum: isNaN(rawSum) ? undefined : rawSum,
       title: titleVal.trim() || undefined,
       notes: notesVal.trim() || undefined,
-      // notes2 is not user-editable here — pass the extracted value through unchanged.
-      notes2,
     }
   }
 
@@ -185,11 +183,10 @@ export default function ShiftCard({
             htmlFor={`${id}-notes`}
             className="text-xs font-normal text-muted-foreground"
           >
-            Notiz
+            Notizen
           </Label>
-          <Input
+          <Textarea
             id={`${id}-notes`}
-            type="text"
             value={notesVal}
             onChange={(e) => setNotesVal(e.target.value)}
             onBlur={commit}

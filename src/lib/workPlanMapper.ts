@@ -29,6 +29,11 @@ const SUBBOX_TO_FIELD: Record<string, SubFieldKey> = {
   "time-sum": "timeSum",
   notes: "notes",
   "notes-2": "notes2",
+  "day-name": "dayName",
+  events: "events",
+  "overtime-start": "overtimeStart",
+  "overtime-end": "overtimeEnd",
+  "overtime-sum": "overtimeSum",
 }
 
 function contains(
@@ -56,6 +61,9 @@ function contains(
  *   - Box x/y are canvas pixels, y from top.
  *   - Sub-boxes are relative to their parent box.
  *   - Text nodes are converted to canvas pixel space for comparison.
+ *
+ * In both formats a text node belongs to the box that contains its horizontal
+ * centre: cell text is centred, so wide text may start left of its own cell.
  */
 export function mapTextNodesToWorkPlan(
   textNodes: TextNode[],
@@ -64,13 +72,12 @@ export function mapTextNodesToWorkPlan(
 ): WorkPlanEntry {
   const isLegacy = Boolean(config.pdfWidth && config.pageNativeWidth)
 
-  const fieldTexts = new Map<string, string[]>()
+  const fieldTexts = new Map<string, TextNode[]>()
 
-  function collect(key: string, str: string) {
-    const s = str.trim()
-    if (!s) return
+  function collect(key: string, node: TextNode) {
+    if (!node.str.trim()) return
     if (!fieldTexts.has(key)) fieldTexts.set(key, [])
-    fieldTexts.get(key)!.push(s)
+    fieldTexts.get(key)!.push(node)
   }
 
   if (isLegacy) {
@@ -80,14 +87,14 @@ export function mapTextNodesToWorkPlan(
 
     for (const node of textNodes) {
       if (node.page !== 1) continue
-      const nx = node.x * scale
+      const nx = (node.x + node.width / 2) * scale
       const ny = canvasH - node.y * scale   // flip y
 
       for (const area of config.boxes) {
         if (!contains(nx, ny, area.x, area.y, area.w, area.h)) continue
 
-        if (area.id === "Employee") { collect("employee", node.str); break }
-        if (area.id === "Notes") { collect("notes", node.str); break }
+        if (area.id === "Employee") { collect("employee", node); break }
+        if (area.id === "Notes") { collect("notes", node); break }
 
         const dayKey = AREA_TO_DAY[area.id]
         if (!dayKey || !area.subBoxes?.length) break
@@ -97,7 +104,7 @@ export function mapTextNodesToWorkPlan(
         for (const sub of area.subBoxes) {
           if (!contains(relX, relY, sub.x, sub.y, sub.w, sub.h)) continue
           const field = SUBBOX_TO_FIELD[sub.id]
-          if (field) collect(`${dayKey}.${field}`, node.str)
+          if (field) collect(`${dayKey}.${field}`, node)
           break
         }
         break
@@ -107,23 +114,24 @@ export function mapTextNodesToWorkPlan(
     // ── New: absolute PDF-point coordinates, y from bottom ────────────────────
     for (const node of textNodes) {
       if (node.page !== 1) continue
+      const nx = node.x + node.width / 2
 
       for (const area of config.boxes) {
-        if (!contains(node.x, node.y, area.x, area.y, area.w, area.h)) continue
+        if (!contains(nx, node.y, area.x, area.y, area.w, area.h)) continue
 
-        if (area.id === "Employee") { collect("employee", node.str); break }
-        if (area.id === "Notes") { collect("notes", node.str); break }
+        if (area.id === "Employee") { collect("employee", node); break }
+        if (area.id === "Notes") { collect("notes", node); break }
 
         const dayKey = AREA_TO_DAY[area.id]
         if (!dayKey || !area.subBoxes?.length) break
 
         // Sub-boxes are relative to the parent's origin → offset first
-        const relX = node.x - area.x
+        const relX = nx - area.x
         const relY = node.y - area.y
         for (const sub of area.subBoxes) {
           if (!contains(relX, relY, sub.x, sub.y, sub.w, sub.h)) continue
           const field = SUBBOX_TO_FIELD[sub.id]
-          if (field) collect(`${dayKey}.${field}`, node.str)
+          if (field) collect(`${dayKey}.${field}`, node)
           break
         }
         break
@@ -133,7 +141,26 @@ export function mapTextNodesToWorkPlan(
 
   function joined(key: string): string | undefined {
     const parts = fieldTexts.get(key)
-    return parts?.length ? parts.join(" ") : undefined
+    return parts?.map((n) => n.str.trim()).join(" ")
+  }
+
+  /** Like joined(), but keeps the line breaks of the PDF. */
+  function joinedLines(key: string): string | undefined {
+    const lines: TextNode[][] = []
+    const parts = fieldTexts.get(key)
+    for (const node of [...(parts ?? [])].sort((a, b) => b.y - a.y)) {
+      const line = lines.at(-1)
+      if (line && line[0].y - node.y < node.height / 2) line.push(node)
+      else lines.push([node])
+    }
+    return parts && lines
+      .map((line) =>
+        line
+          .sort((a, b) => a.x - b.x)
+          .map((n) => n.str.trim())
+          .join(" ")
+      )
+      .join("\n")
   }
 
   const result: WorkPlanEntry = {
@@ -150,6 +177,11 @@ export function mapTextNodesToWorkPlan(
       timeSum: joined(`${day}.timeSum`),
       notes: joined(`${day}.notes`),
       notes2: joined(`${day}.notes2`),
+      dayName: joined(`${day}.dayName`),
+      events: joinedLines(`${day}.events`),
+      overtimeStart: joined(`${day}.overtimeStart`),
+      overtimeEnd: joined(`${day}.overtimeEnd`),
+      overtimeSum: joined(`${day}.overtimeSum`),
     }
     if (Object.values(entry).some((v) => v !== undefined)) {
       result.schedule[day] = entry
